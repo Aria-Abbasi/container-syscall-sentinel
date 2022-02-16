@@ -1,0 +1,12 @@
+.git
+.gitignore
+.env
+.venv
+node_modules
+web/node_modules
+web/dist
+**/__pycache__
+.pytest_cache
+.ruff_cache
+coverage
+tests

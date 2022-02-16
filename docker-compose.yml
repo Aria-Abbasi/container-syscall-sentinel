@@ -1,0 +1,41 @@
+name: container-syscall-sentinel
+
+services:
+  sentinel:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: container-syscall-sentinel:1.0.0
+    # Loopback-only by default: the API is unauthenticated unless
+    # SENTINEL_API_TOKEN is set in the environment below.
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      SENTINEL_DB_PATH: /data/sentinel.db
+      SENTINEL_PROC_ROOT: /host/proc
+      SENTINEL_WEB_DIST: /app/web/dist
+      SENTINEL_COLLECTOR: proc
+      SENTINEL_MONITOR_ENABLED: "true"
+      SENTINEL_LOG_FORMAT: json
+      SENTINEL_SSE_HEARTBEAT_SECONDS: "15"
+      SENTINEL_CORS_ORIGINS: http://localhost:8000,http://127.0.0.1:8000
+    # The Docker socket is intentionally NOT mounted: reading it is a
+    # host-takeover primitive and the proc collector does not need it.
+    volumes:
+      - sentinel-data:/data
+      - /proc:/host/proc:ro
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3).status == 200 else 1)
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+
+volumes:
+  sentinel-data:
+    driver: local
