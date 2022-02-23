@@ -1,0 +1,110 @@
+# Default detection pack for container-syscall-sentinel.
+# Every field is validated by sentinel.rules.schema before the engine starts.
+version: 1
+scoring:
+  low_max: 40
+  medium_max: 65
+  high_max: 84
+  root_uid_bonus: 10
+  external_destination_bonus: 10
+  sensitive_path_bonus: 5
+  max_score: 100
+rules:
+  - id: interactive-shell-in-web
+    name: Interactive shell inside a web container
+    description: >-
+      A shell binary was executed inside a container whose registered name or
+      image looks like a web tier. Runtime shells in serving containers are the
+      classic signature of remote code execution.
+    kind: exec
+    severity: high
+    score: 72
+    tags: [execution, container-escape]
+    match:
+      comm_in: [bash, sh, dash, zsh, ash, ksh, busybox]
+      container_name_glob: ["*web*", "*frontend*", "*nginx*", "*api*"]
+    allowlist:
+      - container_name_glob: ["*-debug"]
+    aggregation:
+      group_by: container
+      window_seconds: 120
+
+  - id: package-manager-at-runtime
+    name: Package manager executed in a running container
+    description: >-
+      apt, apk, pip, npm, or another package manager ran inside a live
+      container. Immutable images should never install software at runtime;
+      this often indicates a dropper or a manual intrusion.
+    kind: exec
+    severity: medium
+    score: 55
+    tags: [supply-chain, execution]
+    match:
+      comm_in: [apt, apt-get, apk, yum, dnf, pip, pip3, npm, gem, cargo]
+      container_id_glob: ["*"]
+    aggregation:
+      group_by: container
+      window_seconds: 300
+
+  - id: unexpected-outbound-connection
+    name: Container connected to an external address on an uncommon port
+    description: >-
+      A container opened a TCP connection to a globally routable address on a
+      port outside the common web, DNS, and proxy set. This is the strongest
+      single signal of command-and-control or data exfiltration traffic.
+    kind: connect
+    severity: high
+    score: 68
+    tags: [network, exfiltration]
+    match:
+      container_id_glob: ["*"]
+      dest_external: true
+      dest_port_not_in: [80, 443, 53, 8080, 8443, 9418]
+    allowlist:
+      - dest_cidr: [140.82.112.0/20, 185.199.108.0/22]
+      - container_name_glob: ["*proxy*"]
+    aggregation:
+      group_by: container
+      window_seconds: 60
+
+  - id: sensitive-credential-read
+    name: Sensitive credential file opened
+    description: >-
+      A process opened a credential-bearing path such as /etc/shadow, a
+      user SSH directory, or the AWS credentials file. Reading these files is a
+      prerequisite for lateral movement and must always be reviewed.
+    kind: open
+    severity: critical
+    score: 88
+    tags: [credential-access, mitre-t1003]
+    match:
+      path_glob:
+        - /etc/shadow
+        - /etc/passwd
+        - /etc/sudoers
+        - "*/.ssh/*"
+        - "*/.aws/credentials"
+    allowlist:
+      - comm_in: [sshd, systemd, sudo]
+    aggregation:
+      group_by: container
+      window_seconds: 300
+
+  - id: container-runtime-socket-access
+    name: Container runtime socket opened
+    description: >-
+      A process opened the Docker or containerd control socket. Access to the
+      runtime socket is effectively root on the host and is the most common
+      container-escape primitive.
+    kind: open
+    severity: critical
+    score: 96
+    tags: [container-escape, mitre-t1611]
+    match:
+      path_in:
+        - /var/run/docker.sock
+        - /run/docker.sock
+        - /var/run/containerd/containerd.sock
+    aggregation:
+      group_by: process
+      window_seconds: 300
