@@ -1,0 +1,36 @@
+import { Component, type ErrorInfo, type ReactNode } from "react";
+
+interface Props {
+  children: ReactNode;
+}
+
+interface State {
+  error: Error | null;
+}
+
+export class ErrorBoundary extends Component<Props, State> {
+  state: State = { error: null };
+
+  static getDerivedStateFromError(error: Error): State {
+    return { error };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo): void {
+    console.error("dashboard render failed", error, info.componentStack);
+  }
+
+  render(): ReactNode {
+    if (this.state.error !== null) {
+      return (
+        <div className="crash-screen" role="alert">
+          <h1>Dashboard error</h1>
+          <p>{this.state.error.message}</p>
+          <button type="button" onClick={() => window.location.reload()}>
+            Reload dashboard
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
